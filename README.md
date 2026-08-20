@@ -1,10 +1,123 @@
-✨ Key Features실시간 객체 검출 및 영상 스트리밍: OpenCV 웹캠 스트림에 YOLO 모델 추론을 실시간 적용하여 바운딩 박스가 오버레이된 영상을 지속 스트리밍합니다[cite: 2].고속 TCP/IP 바이너리 통신 프로토콜: 이미지 및 로그 데이터 앞에 4바이트 길이 헤더를 패킹하여 패킷 뭉침/깨짐 없이 안정적으로 수신합니다.  UI 프리징 방지 (비동기 멀티스레딩): 네트워크 I/O 수신 루프를 백그라운드 워커 스레드(Task.Run)로 분리하여 스트리밍 중에도 UI 컨트롤(연결/해제 등)이 즉각 반응합니다.  크로스 스레드 메모리 누수 방지: 수신된 이미지 바이트를 BitmapImage로 변환 후 Freeze()를 적용하여 가비지 컬렉터 부담과 메모리 누수를 방지합니다[cite: 3].상태 비교 기반 로그 버퍼 과부하 방지: 매 프레임 발생하는 불필요한 로그 출력을 차단하기 위해, 직전 감지 상태(_lastLogText)와 달라진 시점에만 타임스탬프 로그를 출력합니다.  🛠️ Tech Stack구분기술 스택설명Client (GUI)C# (.NET WPF), XAML데스크톱 모니터링 UI 및 스트림 렌더링[cite: 3]AI BackendPython 3.11, Ultralytics YOLO실시간 객체 검출 추론 엔진[cite: 2]Vision / MediaOpenCV (cv2)웹캠 프레임 캡처 및 이미지 바이너리 인코딩[cite: 2]CommunicationTCP/IP Socket, struct이기종 언어 간 고속 바이너리 통신  🚀 Getting Started1. Python Server SetupBash# 가상환경 생성 및 활성화
-python -m venv venv
-source venv/bin/activate  # Windows: venv\Scripts\activate
+# YOLO 실시간 객체 인식 뷰어 (Python + WPF)
 
-# 필수 라이브러리 설치
+웹캠 영상을 **Python(YOLO)** 서버에서 실시간으로 객체 인식한 뒤, 소켓 통신을 통해 **C# WPF** 클라이언트 화면에 스트리밍하는 프로젝트입니다.
+
+## 📌 개요
+
+- Python 서버가 웹캠을 열어 프레임을 캡처하고 YOLO 모델로 객체를 탐지합니다.
+- 탐지 결과가 그려진 이미지와, 탐지된 객체 이름 로그를 TCP 소켓으로 WPF 클라이언트에 전송합니다.
+- WPF 클라이언트는 수신한 이미지를 화면에 표시하고, 탐지 로그를 텍스트 박스에 출력합니다.
+
+```
+┌─────────────────────┐        TCP Socket        ┌──────────────────────┐
+│   Python YOLO 서버    │  ───────────────────────▶ │   WPF 클라이언트        │
+│  (웹캠 캡처 + 추론)     │   127.0.0.1:9999         │  (영상 표시 + 로그)      │
+└─────────────────────┘                            └──────────────────────┘
+```
+
+## ✨ 주요 기능
+
+- Ultralytics YOLO를 이용한 실시간 웹캠 객체 인식
+- 인식 결과가 오버레이된 프레임을 JPEG로 인코딩하여 전송
+- 중복 로그 방지: 이전 프레임과 탐지 목록이 동일하면 로그를 다시 찍지 않음
+- WPF 비동기(Async/Task) 수신 루프로 UI 프리징 없이 영상 스트리밍
+- 연결/연결 해제/종료 버튼을 통한 클라이언트 제어
+
+## 🛠 기술 스택
+
+| 구성 요소 | 기술 |
+|---|---|
+| 영상 처리 / 객체 인식 | Python, OpenCV(`cv2`), Ultralytics YOLO |
+| 서버 통신 | Python `socket` (TCP) |
+| 클라이언트 UI | C# WPF (.NET) |
+| 클라이언트 통신 | `TcpClient`, `NetworkStream` (비동기) |
+
+## 📂 프로젝트 구조
+
+```
+├── yolo_server.py          # Python YOLO 소켓 서버
+├── MainWindow.xaml         # WPF 화면 레이아웃 (미포함, 별도 작성 필요)
+├── MainWindow.xaml.cs      # WPF 클라이언트 로직
+└── yolo26n.pt               # YOLO 모델 가중치 파일 (별도 준비 필요)
+```
+
+> ⚠️ `MainWindow.xaml`은 이 저장소에 포함되어 있지 않습니다. 코드에서 참조하는 `WebcamViewer`(Image), `TxtLog`(TextBox), `BtnConnect`/`BtnDisconnect`/`BtnExit`(Button) 컨트롤을 포함하도록 직접 구성해야 합니다.
+
+## 🚀 시작하기
+
+### 1. Python 서버 설정
+
+**요구 사항**
+- Python 3.8+
+- `ultralytics`, `opencv-python`
+
+```bash
 pip install ultralytics opencv-python
+```
 
-# 서버 실행 (Port 9999 대기)
+**모델 파일 준비**
+
+`yolo_server.py`와 같은 경로에 `yolo26n.pt` 가중치 파일을 위치시킵니다.
+
+**서버 실행**
+
+```bash
 python yolo_server.py
-2. C# WPF Client SetupVisual Studio에서 Wpf_YOLO1.sln 솔루션 파일을 엽니다[cite: 3].빌드 타겟을 x64 또는 Any CPU로 설정하고 실행(F5)합니다.UI 화면에서 [영상 연결] 버튼을 클릭하여 파이썬 서버와 통신을 시작합니다[cite: 3].💡 Troubleshooting & Engineering Highlights패킷 단편화(Fragmentation) 극복 (ReadExactBytesAsync)TCP 스트림의 경계 없는 특성으로 인해 대용량 이미지가 쪼개져 들어오는 문제를 해결하기 위해, 지정한 바이트 수만큼 루프를 돌며 안전하게 채워 읽는 스트림 수신 엔진을 구현했습니다[cite: 3].이기종 간 엔디안(Endian) 불일치 해결Python 서버의 Big-Endian 전송 데이터(!I)를 Windows x86/x64 환경의 Little-Endian에 맞춰 Array.Reverse()로 바이트를 뒤집어 정확한 데이터 크기를 복원했습니다.  로그 폭탄(Log Bomb) 방지Python 단에서 감지 라벨을 정렬(sort())하고 C# 단에서 캐시 변수(_lastLogText) 비교 로직을 적용하여 UI 텍스트 렌더링 부하를 대폭 감축했습니다[cite: 2, 3].
+```
+
+정상적으로 실행되면 아래 메시지가 출력됩니다.
+
+```
+YOLO 소켓 서버가 9999 포트에서 대기 중
+```
+
+### 2. WPF 클라이언트 설정
+
+**요구 사항**
+- .NET (WPF 지원 SDK, Windows 환경)
+- Visual Studio 등 WPF 프로젝트 빌드 환경
+
+**실행 순서**
+
+1. Python 서버를 먼저 실행합니다.
+2. WPF 프로젝트를 빌드 및 실행합니다.
+3. `[영상 연결]` 버튼을 클릭하면 `127.0.0.1:9999`로 접속을 시도합니다.
+4. 연결에 성공하면 웹캠 영상과 탐지 로그가 실시간으로 표시됩니다.
+5. `[연결 해제]` 또는 `[종료]` 버튼으로 연결을 종료할 수 있습니다.
+
+## 🔌 통신 프로토콜
+
+서버와 클라이언트는 아래와 같은 **길이 접두(length-prefixed) 방식**의 TCP 스트림으로 통신합니다. 모든 길이 필드는 4바이트, **빅엔디안(Big-Endian, network byte order)**입니다.
+
+| 순서 | 필드 | 크기 | 설명 |
+|---|---|---|---|
+| 1 | 로그 길이 | 4 bytes | 로그 문자열의 UTF-8 바이트 길이 |
+| 2 | 로그 데이터 | 가변 | 탐지된 객체 이름 (쉼표로 구분, 없으면 `"No objects"`) |
+| 3 | 이미지 길이 | 4 bytes | JPEG 이미지의 바이트 길이 |
+| 4 | 이미지 데이터 | 가변 | 탐지 박스가 그려진 JPEG 프레임 |
+
+이 4단계가 매 프레임마다 반복 전송됩니다.
+
+## ⚙️ 동작 상세
+
+**서버 (`yolo_server.py`)**
+- `socket.bind(('127.0.0.1', 9999))`로 로컬 전용 서버를 열고 클라이언트 접속을 대기합니다.
+- 클라이언트가 접속하면 `cv2.VideoCapture(0)`으로 웹캠을 열고 프레임 단위로 YOLO 추론을 수행합니다.
+- 탐지된 객체 이름을 정렬 후 문자열로 합쳐 로그로 전송하며, 주석이 그려진 프레임은 JPEG로 인코딩하여 전송합니다.
+- 소켓 오류 발생 시(클라이언트 연결 끊김 등) 현재 클라이언트 루프를 종료하고 다음 접속을 기다립니다.
+
+**클라이언트 (`MainWindow.xaml.cs`)**
+- `BtnConnect_Click`에서 비동기로 서버에 연결하고, 백그라운드 `Task`로 수신 루프(`ReceiveStreamAsync`)를 시작합니다.
+- `ReadExactBytesAsync`로 지정 바이트 수만큼 정확히 읽어 프로토콜 프레이밍을 처리합니다.
+- 수신한 이미지는 `BitmapImage`로 변환 후 `Freeze()`하여 크로스 스레드 안전하게 UI에 반영합니다.
+- 직전 로그와 동일한 내용이면 다시 출력하지 않아 로그 도배를 방지합니다.
+
+## 📝 참고 / 알려진 제한 사항
+
+- 서버는 한 번에 하나의 클라이언트 연결만 처리하도록 되어 있습니다(`server.listen(1)`).
+- 웹캠 인덱스는 `cv2.VideoCapture(0)`으로 고정되어 있어 다중 카메라 환경에서는 별도 설정이 필요합니다.
+- 서버와 클라이언트가 동일 로컬 머신에서 실행되는 것을 전제로 `127.0.0.1`을 사용합니다. 다른 머신에서 접속하려면 바인딩 주소와 클라이언트 접속 주소를 함께 수정해야 합니다.
+
+## 📄 라이선스
+
+프로젝트에 맞는 라이선스를 추가하세요. (예: MIT License)
